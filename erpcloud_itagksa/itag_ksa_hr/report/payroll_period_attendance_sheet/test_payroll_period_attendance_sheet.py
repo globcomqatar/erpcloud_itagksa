@@ -227,6 +227,26 @@ class TestOvertime(unittest.TestCase):
 			2.67,
 		)
 
+	def test_pre_0500_punch_excluded_from_overtime(self):
+		dt = datetime.datetime
+		p = lambda *xs: [dt.fromisoformat(x) for x in xs]
+		# 00:30 belongs to the previous day: span is 07:30-17:30 = 10h -> 2.0h OT, not 9.0h
+		self.assertEqual(
+			rpt.estimate_day_overtime(p("2026-12-02 00:30:00", "2026-12-02 07:30:00", "2026-12-02 17:30:00")),
+			2.0,
+		)
+		# only one valid daytime punch -> no overtime
+		self.assertEqual(rpt.estimate_day_overtime(p("2026-12-02 00:30:00", "2026-12-02 16:00:00")), 0.0)
+		# 04:59 ignored, 05:00 kept
+		self.assertEqual(rpt.estimate_day_overtime(p("2026-12-02 04:59:59", "2026-12-02 07:00:00", "2026-12-02 17:00:00")), 2.0)
+		self.assertEqual(rpt.estimate_day_overtime(p("2026-12-02 05:00:00", "2026-12-02 17:00:00")), 4.0)
+
+	def test_pre_0500_punch_still_flags_absent_with_punches(self):
+		_, rows = run([emp("E1")], [att("E1", "2026-12-02", "Absent")], [chk("E1", "2026-12-02 00:30:00")])
+		self.assertEqual(codes(rows[0])[1], "A*")
+		self.assertEqual(rows[0]["absent_with_punches"], 1)
+		self.assertEqual(rows[0]["est_overtime_hrs"], 0.0)
+
 	def test_factory_only_default(self):
 		employees = [emp("F1", holiday_list="Holiday List Factory"), emp("A1", holiday_list="Holiday List Admin")]
 		checkins = []

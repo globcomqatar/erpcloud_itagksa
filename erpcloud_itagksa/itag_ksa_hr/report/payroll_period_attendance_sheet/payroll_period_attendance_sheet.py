@@ -24,6 +24,9 @@ DEFAULT_PERIOD_SWITCH_DAY = 25
 STANDARD_DAILY_HOURS = 8.0
 MIN_OVERTIME_HOURS = 0.5
 FACTORY_HOLIDAY_LIST_KEYWORD = "factory"
+# Punches before 05:00 are treated as the previous day's after-midnight OUT and
+# are ignored for overtime only (Absent-with-punches detection still counts them).
+OVERTIME_DAY_START = datetime.time(5, 0)
 
 CODE_PRESENT = "P"
 CODE_PRESENT_ZERO = "P0"
@@ -214,7 +217,12 @@ def _attendance_code(status, working_hours, punch_count):
 
 
 def estimate_day_overtime(punches):
-	"""Overtime hours for one employee-day from raw punches (first to last)."""
+	"""Overtime hours for one employee-day from raw punches (first to last).
+
+	Punches before 05:00 are ignored so a previous day's after-midnight OUT
+	punch does not inflate this day's span.
+	"""
+	punches = [p for p in punches if p.time() >= OVERTIME_DAY_START]
 	if len(punches) < 2:
 		return 0.0
 	span = (max(punches) - min(punches)).total_seconds() / 3600.0
@@ -490,6 +498,6 @@ def execute(filters=None):
 	message = _(
 		"P Present · P0 Present with 0 hours · A Absent · A* Absent with punches · L On Leave · "
 		"HD Half Day · WFH Work From Home · H Holiday · - Unmarked working day. "
-		"Est. Overtime Hrs is calculated from raw check-ins (last minus first punch, over 8 hours, 30-minute minimum) for review only."
+		"Est. Overtime Hrs is calculated from raw check-ins (last minus first punch, over 8 hours, 30-minute minimum, punches before 05:00 ignored) for review only."
 	)
 	return columns, rows, message, None, get_report_summary(rows)
